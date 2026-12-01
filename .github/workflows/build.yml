@@ -10,14 +10,22 @@ jobs:
       - name: Susun proyek
         run: |
           mkdir -p proj
+          if ls ./*.zip >/dev/null 2>&1; then
+            unzip -q -o "$(ls ./*.zip | head -n1)" -d tmp
+            R="$(dirname "$(find tmp -name settings.gradle.kts | head -n1)")"
+            cp -r "$R"/. proj/
+          fi
           for f in *; do
             [ -f "$f" ] || continue
-            case "$f" in *.yml|*.zip|*.md) continue;; esac
-            n="${f//__//}"
-            mkdir -p "proj/$(dirname "$n")"
-            cp "$f" "proj/$n"
+            case "$f" in
+              *__*) n="${f//__//}"; mkdir -p "proj/$(dirname "$n")"; cp "$f" "proj/$n" ;;
+            esac
+          done
+          for f in build.gradle.kts settings.gradle.kts gradle.properties; do
+            if [ -f "$f" ] && [ ! -f "proj/$f" ]; then cp "$f" proj/; fi
           done
           find proj -type f
+          test -f proj/settings.gradle.kts || { echo "settings.gradle.kts tidak ditemukan"; exit 1; }
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
