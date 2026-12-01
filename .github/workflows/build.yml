@@ -1,4 +1,4 @@
-name: Build APK from ZIP
+name: Build APK
 on:
   push:
   workflow_dispatch:
@@ -7,11 +7,17 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Ekstrak ZIP
+      - name: Susun proyek
         run: |
-          mkdir src
-          unzip -q "$(ls *.zip | head -n1)" -d src
-          echo "ROOT=$(dirname "$(find src -name settings.gradle.kts | head -n1)")" >> $GITHUB_ENV
+          mkdir -p proj
+          for f in *; do
+            [ -f "$f" ] || continue
+            case "$f" in *.yml|*.zip|*.md) continue;; esac
+            n="${f//__//}"
+            mkdir -p "proj/$(dirname "$n")"
+            cp "$f" "proj/$n"
+          done
+          find proj -type f
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -22,9 +28,18 @@ jobs:
         with:
           gradle-version: "8.7"
       - name: Build APK
-        working-directory: ${{ env.ROOT }}
-        run: gradle assembleDebug --stacktrace
+        working-directory: proj
+        run: |
+          set +e
+          gradle assembleDebug --console=plain > build.log 2>&1
+          code=$?
+          if [ $code -ne 0 ]; then
+            grep -E "^e: |What went wrong" -A4 build.log | head -60
+            echo "-----"
+            tail -30 build.log
+          fi
+          exit $code
       - uses: actions/upload-artifact@v4
         with:
           name: XSTAR-MOTION-APK
-          path: ${{ env.ROOT }}/app/build/outputs/apk/debug/app-debug.apk
+          path: proj/app/build/outputs/apk/debug/app-debug.apk
